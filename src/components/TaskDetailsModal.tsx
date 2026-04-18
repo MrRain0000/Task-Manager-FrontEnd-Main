@@ -169,6 +169,7 @@ export default function TaskDetailsModal({
 
   const handleUpdateTask = async () => {
     if (!task) return
+    if (!checkPermission()) return
     
     try {
       const res = await updateTask(projectId, taskId, {
@@ -205,6 +206,7 @@ export default function TaskDetailsModal({
   }
 
   const handleDeleteTask = async () => {
+    if (!checkPermission()) return
     if (!window.confirm('Bạn có chắc muốn xóa task này?')) return
     
     try {
@@ -218,6 +220,7 @@ export default function TaskDetailsModal({
   }
 
   const handleAddAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!checkPermission()) return
     const files = e.target.files
     if (!files || files.length === 0) return
 
@@ -239,6 +242,7 @@ export default function TaskDetailsModal({
   }
 
   const handleRemoveAttachment = async (id: number) => {
+    if (!checkPermission()) return
     if (!window.confirm('Bạn có chắc muốn xóa file này?')) return
 
     try {
@@ -288,6 +292,7 @@ export default function TaskDetailsModal({
   // Handle task status change with sub-task validation
   const handleStatusChange = async (newStatus: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED') => {
     if (!task) return
+    if (!checkPermission()) return
 
     // Check if trying to mark task as DONE with incomplete sub-tasks
     if (newStatus === 'DONE') {

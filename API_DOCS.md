@@ -1065,11 +1065,122 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
 
 ---
 
-## 10. Dashboard Statistics (Thống kê tổng quan)
+## 10. Timeline Page (Trang hoạt động tổng hợp)
+
+> Trang hiển thị toàn bộ hoạt động từ tất cả projects mà user tham gia. URL: `/timeline`
+
+### 10.1 Tính năng
+- **Cross-Project View**: Hiển thị activities từ tất cả projects (merge từ nhiều API calls)
+- **Group by Date**: Activities được group theo ngày (Today, Yesterday, hoặc ngày cụ thể)
+- **Search/Filter**: Tìm kiếm theo description, user, project name, action type
+- **Exact Timestamp**: Hiển thị thời gian chính xác đến giây
+- **Infinite Scroll / Pagination**: Hiển thị tất cả activities (không giới hạn như Dashboard)
+
+### 10.2 UI Components
+
+#### Activity Item Component:
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 09:45 AM  👤 Alice    [CREATE] TASK  [Project A]  Task #123 │
+│           Created new task "Fix bug"                        │
+│           Jan 15, 2024, 09:45:30 AM                         │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### Fields hiển thị:
+| Field | Format | Ví dụ |
+|-------|--------|-------|
+| Time | HH:MM AM/PM | `09:45 AM` |
+| User | Avatar + Username | `👤 Alice` |
+| Action Type | Badge màu | `[CREATE]`, `[UPDATE]`, `[DELETE]` |
+| Entity Type | Text | `TASK`, `PROJECT`, `SUBTASK` |
+| Project | Badge outline | `[Project A]` |
+| Description | Text | `Moved task from TODO to IN_PROGRESS` |
+| Exact Timestamp | Full datetime | `Jan 15, 2024, 09:45:30 AM` |
+
+#### Action Type Colors:
+| Type | Color | Ý nghĩa |
+|------|-------|---------|
+| `CREATE` | Green | Tạo mới |
+| `UPDATE` | Blue | Cập nhật |
+| `DELETE` | Red | Xóa |
+| `MOVE` | Orange | Di chuyển (Kanban) |
+| `ASSIGN` | Purple | Giao/Reassign task |
+
+### 10.3 Data Flow
+
+```
+┌─────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│   User      │────▶│  GET /projects   │────▶│  List projects  │
+│  Visit /    │     └──────────────────┘     └─────────────────┘
+│  timeline   │                │                           │
+└─────────────┘                ▼                           ▼
+                        ┌──────────────────────────────────────┐
+                        │ Promise.all(                         │
+                        │   projects.map(p =>                 │
+                        │     GET /projects/{p.id}/activity-logs
+                        │   )                                 │
+                        │ )                                   │
+                        └──────────────────────────────────────┘
+                                          │
+                                          ▼
+                        ┌──────────────────────────────────────┐
+                        │ Merge → Sort (newest first)           │
+                        │ Group by Date → Render UI             │
+                        └──────────────────────────────────────┘
+```
+
+### 10.4 Route Configuration
+```typescript
+// App.tsx
+<Route path="/timeline" element={<TimelinePage />} />
+```
+
+### 10.5 Navigation
+- **From Dashboard**: Button "View All Timeline" ở Recent Activity card
+- **Direct Access**: URL `/timeline`
+- **Back Navigation**: Button "Back to Dashboard" ở header
+
+### 10.6 Dashboard Recent Activity (Tóm tắt)
+
+> Dashboard chỉ hiển thị 5 activities mới nhất từ tất cả projects.
+
+#### Implementation:
+```typescript
+// DashboardPage.tsx
+// 1. Fetch từ tất cả projects (parallel)
+const activityPromises = loadedProjects.map(async (project) => {
+  const logsRes = await getActivityLogs(project.id, 0, 20)
+  return logsRes.data.content || []
+})
+const activitiesFromAllProjects = await Promise.all(activityPromises)
+const allActivities = activitiesFromAllProjects.flat()
+
+// 2. Sort và slice
+allActivities.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+setRecentActivity(allActivities.slice(0, 10)) // Lưu 10 vào cache
+
+// 3. Render chỉ 5 items
+recentActivity.slice(0, 5).map((activity) => (
+  <HStack key={activity.id}>
+    {/* ... activity item UI */}
+  </HStack>
+))
+```
+
+#### UI Format:
+- Chỉ hiển thị **5 items** mới nhất
+- Format thời gian: "Just now", "2 hours ago", "Yesterday", "3 days ago"
+- Thông tin: Username + Description + Relative Time
+- Nút "View All Timeline" → Navigate đến `/timeline`
+
+---
+
+## 11. Dashboard Statistics (Thống kê tổng quan)
 
 > API tổng hợp dữ liệu thống kê từ tất cả projects của user. Dùng cho dashboard overview để tránh gọi nhiều API riêng lẻ.
 
-### 10.1 Get User Dashboard Stats
+### 11.1 Get User Dashboard Stats
 - **URL**: `GET /api/users/me/dashboard-stats`
 - **Auth Required**: Yes
 - **Response** (200 OK):
@@ -1131,9 +1242,9 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
 
 ---
 
-## 11. File Upload Configuration
+## 12. File Upload Configuration
 
-### 11.1 Storage Configuration
+### 12.1 Storage Configuration
 - **Storage Type**: Local filesystem (có thể mở rộng S3/Cloud sau)
 - **Upload Directory**: `./uploads/attachments/{year}/{month}/{day}/`
 - **Max File Size**: 10MB
@@ -1144,11 +1255,11 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
 
 ---
 
-## 12. Sub-tasks (Công việc con)
+## 13. Sub-tasks (Công việc con)
 
 > Quản lý sub-tasks cho từng task chính. Sub-task có thể được thêm, sửa, xóa riêng biệt sau khi task chính được tạo.
 
-### 12.1 Create Sub-task (Thêm công việc con)
+### 13.1 Create Sub-task (Thêm công việc con)
 - **URL**: `POST /api/tasks/{taskId}/subtasks`
 - **Auth Required**: Yes (Thành viên ACCEPTED của project)
 - **Content-Type**: `application/json`
@@ -1204,7 +1315,7 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
   - `404`: Task chính không tồn tại.
   - `400`: Assignee không phải thành viên chính thức của project (chưa ACCEPTED lời mời).
 
-### 12.2 Update Sub-task (Sửa công việc con)
+### 13.2 Update Sub-task (Sửa công việc con)
 - **URL**: `PUT /api/subtasks/{subtaskId}`
 - **Auth Required**: Yes (Thành viên ACCEPTED của project)
 - **Content-Type**: `application/json`
@@ -1257,7 +1368,7 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
   - `403`: User không có quyền.
   - `400`: Assignee không phải thành viên chính thức của project (chưa ACCEPTED lời mời).
 
-### 12.3 Delete Sub-task (Xóa công việc con)
+### 13.3 Delete Sub-task (Xóa công việc con)
 - **URL**: `DELETE /api/subtasks/{subtaskId}`
 - **Auth Required**: Yes (Thành viên ACCEPTED của project)
 - **Response** (200 OK):
@@ -1281,7 +1392,7 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
   - `404`: Sub-task không tồn tại.
   - `403`: User không có quyền.
 
-### 12.4 Get Sub-tasks of Task (Lấy danh sách công việc con)
+### 13.4 Get Sub-tasks of Task (Lấy danh sách công việc con)
 - **URL**: `GET /api/tasks/{taskId}/subtasks`
 - **Auth Required**: Yes (Thành viên ACCEPTED của project)
 - **Response** (200 OK):

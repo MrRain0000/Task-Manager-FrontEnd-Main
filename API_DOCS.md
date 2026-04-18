@@ -709,6 +709,64 @@ Mọi API yêu cầu Authen đều phải đính kèm Header:
   - `403`: User không phải thành viên của project.
   - `404`: Project không tồn tại.
 
+### 5.2 Lấy Activity Logs từ TẤT CẢ Projects (Cross-Project Timeline)
+
+> Pattern này dùng cho Dashboard Recent Activity và Timeline Page để hiển thị hoạt động từ tất cả projects của user.
+
+#### Frontend Implementation Pattern:
+```typescript
+// 1. Lấy danh sách tất cả projects
+const projectsRes = await getProjects()
+const projects = projectsRes.data.projects
+
+// 2. Gọi song song API activity logs cho từng project
+const activityPromises = projects.map(async (project) => {
+  const logsRes = await getActivityLogs(project.id, 0, 100)
+  return (logsRes.data.content || []).map(log => ({
+    ...log,
+    projectName: project.name,  // Thêm context project
+    projectId: project.id
+  }))
+})
+
+// 3. Merge và sort
+const allActivities = (await Promise.all(activityPromises)).flat()
+allActivities.sort((a, b) => 
+  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+)
+```
+
+#### UI Display Pattern:
+- **Dashboard Recent Activity**: Chỉ hiển thị 5 items mới nhất từ tất cả projects
+- **Timeline Page**: Group theo ngày (Today, Yesterday, Ngày cụ thể), hiển thị thời gian chính xác (HH:MM AM/PM)
+- **Time Format**: `new Date(activity.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })`
+
+#### Response với Project Context (Frontend Enhancement):
+Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi activity:
+```json
+{
+    "id": 1,
+    "user": { "id": 5, "username": "Nguyen Van A" },
+    "actionType": "TASK_MOVED",
+    "entityType": "TASK",
+    "entityId": 10,
+    "description": "Moved task from TODO to IN_PROGRESS",
+    "projectName": "Website Redesign",      // Added by frontend
+    "projectId": 1,                          // Added by frontend
+    "createdAt": "2024-01-15T10:30:00"
+}
+```
+
+#### Pagination Cross-Project:
+- **Cách 1 (Frontend-side pagination)**: Fetch tất cả (max 100/project) → Merge → Slice theo page
+- **Cách 2 (Backend aggregation)**: Chưa hỗ trợ API tổng hợp cross-project (future enhancement)
+- **Recommendation**: Dùng Cách 1 cho < 100 projects. Nếu > 100 projects, cần backend hỗ trợ.
+
+#### Performance Notes:
+- Sử dụng `Promise.all()` để fetch song song, không sequential
+- Cache kết quả 5 phút ở frontend (localStorage)
+- Giới hạn `size` mỗi project để tránh payload quá lớn
+
 ---
 
 ## 6. Project Detail

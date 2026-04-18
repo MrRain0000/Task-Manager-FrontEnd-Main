@@ -43,11 +43,13 @@ import {
   updateSubTask,
   deleteSubTask,
   updateTaskStatus,
+  getCurrentUser,
   type Task,
   type ActivityLog,
   type ProjectMember,
   type Attachment,
   type SubTask,
+  type User,
 } from '../services/api'
 
 interface TaskDetailsModalProps {
@@ -87,6 +89,7 @@ export default function TaskDetailsModal({
   const [editingSubTaskTitle, setEditingSubTaskTitle] = useState('')
   const [editingSubTaskStatus, setEditingSubTaskStatus] = useState<'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED'>('TODO')
   const [editingSubTaskPriority, setEditingSubTaskPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('MEDIUM')
+  const [editingSubTaskAssigneeId, setEditingSubTaskAssigneeId] = useState<number | null>(null)
   const [isEditSubTaskDialogOpen, setIsEditSubTaskDialogOpen] = useState(false)
 
   // Task status updating state (for visual feedback)
@@ -95,6 +98,11 @@ export default function TaskDetailsModal({
   // Error dialog state
   const [errorDialogOpen, setErrorDialogOpen] = useState(false)
   const [incompleteSubTasksList, setIncompleteSubTasksList] = useState<SubTask[]>([])
+
+  // Current user and permission state
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
+  const [permissionDialogOpen, setPermissionDialogOpen] = useState(false)
+  const [userMemberStatus, setUserMemberStatus] = useState<string>('')
 
   // Toast notification state
   const [toast, setToast] = useState<{
@@ -116,6 +124,17 @@ export default function TaskDetailsModal({
     
     setIsLoading(true)
     try {
+      // Load current user info
+      const currentUserRes = await getCurrentUser()
+      setCurrentUser(currentUserRes.data)
+
+      // Load subtasks first to get IDs for filtering activity logs
+      setIsLoadingSubTasks(true)
+      const subTasksRes = await getSubTasks(taskId)
+      const subTasksData = subTasksRes.data || []
+      setSubTasks(subTasksData)
+      setIsLoadingSubTasks(false)
+
       const [taskRes, logsRes, attachmentsRes] = await Promise.all([
         getTaskDetail(projectId, taskId),
         getActivityLogs(projectId, 0, 10),
@@ -127,25 +146,16 @@ export default function TaskDetailsModal({
       setEditedTitle(taskRes.data.title)
       setEditedDescription(taskRes.data.description || '')
       
-      // Filter activity logs for this task
+      // Filter activity logs for this task and its subtasks
+      const subTaskIds = subTasksData.map((st: SubTask) => st.id)
       const taskLogs = logsRes.data.content.filter(
-        (log) => log.entityType === 'TASK' && log.entityId === taskId
+        (log) => (log.entityType === 'TASK' && log.entityId === taskId) ||
+                  (log.entityType === 'SUBTASK' && subTaskIds.includes(log.entityId))
       )
       setActivityLogs(taskLogs)
 
       // Load attachments
       setAttachments(attachmentsRes.data || [])
-
-      // Load subtasks
-      setIsLoadingSubTasks(true)
-      try {
-        const subTasksRes = await getSubTasks(taskId)
-        setSubTasks(subTasksRes.data || [])
-      } catch (error) {
-        console.error('Failed to load subtasks:', error)
-      } finally {
-        setIsLoadingSubTasks(false)
-      }
     } catch (error) {
       console.error('Failed to load task details:', error)
     } finally {
@@ -174,6 +184,7 @@ export default function TaskDetailsModal({
   }
 
   const handleAssignTask = async (memberId: number | null) => {
+    if (!checkPermission()) return
     try {
       const res = await assignTask(projectId, taskId, { assigneeId: memberId })
       setTask(res.data)
@@ -312,8 +323,21 @@ export default function TaskDetailsModal({
     }
   }
 
+  // Check if current user has permission (ACCEPTED status)
+  const checkPermission = (): boolean => {
+    if (!currentUser) return false
+    const member = members.find(m => m.userId === currentUser.id)
+    if (!member || member.invitationStatus !== 'ACCEPTED') {
+      setUserMemberStatus(member?.invitationStatus || 'NOT_A_MEMBER')
+      setPermissionDialogOpen(true)
+      return false
+    }
+    return true
+  }
+
   // Toggle subtask status (TODO <-> DONE)
   const toggleSubTask = async (subTaskId: number) => {
+    if (!checkPermission()) return
     const subTask = subTasks.find(st => st.id === subTaskId)
     if (!subTask) return
 
@@ -329,6 +353,7 @@ export default function TaskDetailsModal({
 
   // Handle create subtask
   const handleCreateSubTask = async () => {
+    if (!checkPermission()) return
     if (!newSubTaskTitle.trim()) return
     try {
       const res = await createSubTask(taskId, { title: newSubTaskTitle.trim() })
@@ -357,6 +382,7 @@ export default function TaskDetailsModal({
 
   // Handle delete subtask
   const handleDeleteSubTask = async (subtaskId: number) => {
+    if (!checkPermission()) return
     if (!window.confirm('Bạn có chắc muốn xóa sub-task này?')) return
     try {
       await deleteSubTask(subtaskId)
@@ -369,26 +395,31 @@ export default function TaskDetailsModal({
 
   // Open edit subtask dialog
   const openEditSubTaskDialog = (subTask: SubTask) => {
+    if (!checkPermission()) return
     setEditingSubTaskId(subTask.id)
     setEditingSubTaskTitle(subTask.title)
     setEditingSubTaskStatus(subTask.status)
     setEditingSubTaskPriority(subTask.priority)
+    setEditingSubTaskAssigneeId(subTask.assignee?.id || null)
     setIsEditSubTaskDialogOpen(true)
   }
 
   // Handle save subtask with full fields
   const handleSaveSubTask = async () => {
+    if (!checkPermission()) return
     if (!editingSubTaskId || !editingSubTaskTitle.trim()) return
     try {
       const res = await updateSubTask(editingSubTaskId, {
         title: editingSubTaskTitle.trim(),
         status: editingSubTaskStatus,
         priority: editingSubTaskPriority,
+        assigneeId: editingSubTaskAssigneeId,
       })
       setSubTasks(prev => prev.map(st => st.id === editingSubTaskId ? res.data : st))
       setIsEditSubTaskDialogOpen(false)
       setEditingSubTaskId(null)
       setEditingSubTaskTitle('')
+      setEditingSubTaskAssigneeId(null)
     } catch (error) {
       console.error('Failed to update subtask:', error)
       alert('Cập nhật sub-task thất bại')
@@ -701,16 +732,16 @@ export default function TaskDetailsModal({
                             gap={3}
                             p={2}
                             borderRadius="md"
-                            cursor="pointer"
-                            onClick={() => toggleSubTask(subTask.id)}
                             _hover={{ bg: 'gray.50' }}
                             justify="space-between"
                           >
-                            <HStack gap={3} flex={1}>
+                            <HStack gap={3} flex={1} cursor="pointer" onClick={() => openEditSubTaskDialog(subTask)}>
                               <Icon
                                 as={isDone ? FiCheckCircle : FiCircle}
                                 color={isDone ? 'brand.500' : 'gray.400'}
                                 boxSize={5}
+                                cursor="pointer"
+                                onClick={(e) => { e.stopPropagation(); toggleSubTask(subTask.id); }}
                               />
                               <Text
                                 fontSize="sm"
@@ -750,13 +781,13 @@ export default function TaskDetailsModal({
                                 </Box>
                               </Menu.Trigger>
                               <Menu.Content>
-                                <Menu.Item value="edit" onClick={() => openEditSubTaskDialog(subTask)}>
+                                <Menu.Item value="edit" onClick={(e) => { e.stopPropagation(); openEditSubTaskDialog(subTask); }}>
                                   <HStack gap={2}>
                                     <Icon as={FiEdit2} boxSize={4} />
                                     <Text>Chỉnh sửa</Text>
                                   </HStack>
                                 </Menu.Item>
-                                <Menu.Item value="delete" color="red.500" onClick={() => handleDeleteSubTask(subTask.id)}>
+                                <Menu.Item value="delete" color="red.500" onClick={(e) => { e.stopPropagation(); handleDeleteSubTask(subTask.id); }}>
                                   <HStack gap={2}>
                                     <Icon as={FiTrash2} boxSize={4} />
                                     <Text>Xóa</Text>
@@ -806,10 +837,39 @@ export default function TaskDetailsModal({
                             p={2}
                             borderRadius="md"
                             borderLeft="3px solid"
-                            borderLeftColor="brand.200"
+                            borderLeftColor={log.entityType === 'SUBTASK' ? 'orange.300' : 'brand.200'}
                           >
                             <Text fontSize="sm" color="gray.600">
-                              {log.description}
+                              {log.entityType === 'SUBTASK' && log.actionType === 'SUBTASK_UPDATED' ? (
+                                <>
+                                  <Text as="span" fontWeight="semibold" color="orange.600">Sub-task cập nhật:</Text>{' '}
+                                  {log.metadata?.changes ? (
+                                    <>
+                                      {log.metadata.changes.status && (
+                                        <Text as="span">Status {log.metadata.changes.status.old} → {log.metadata.changes.status.new}</Text>
+                                      )}
+                                      {log.metadata.changes.assignee && (
+                                        <Text as="span">, Assignee thay đổi</Text>
+                                      )}
+                                      {log.metadata.changes.priority && (
+                                        <Text as="span">, Priority {log.metadata.changes.priority.old} → {log.metadata.changes.priority.new}</Text>
+                                      )}
+                                    </>
+                                  ) : log.description}
+                                </>
+                              ) : log.entityType === 'SUBTASK' && log.actionType === 'SUBTASK_DELETED' ? (
+                                <>
+                                  <Text as="span" fontWeight="semibold" color="red.600">Sub-task đã xóa:</Text>{' '}
+                                  {log.metadata?.deletedSubTask?.title || log.description}
+                                </>
+                              ) : log.entityType === 'SUBTASK' && log.actionType === 'SUBTASK_CREATED' ? (
+                                <>
+                                  <Text as="span" fontWeight="semibold" color="green.600">Sub-task mới:</Text>{' '}
+                                  {log.description}
+                                </>
+                              ) : (
+                                log.description
+                              )}
                             </Text>
                           </Box>
                         </VStack>
@@ -873,7 +933,7 @@ export default function TaskDetailsModal({
                     value={assignee?.id || ''}
                   >
                     <option value="">Assign to...</option>
-                    {members.map((member) => (
+                    {members.filter((m) => m.invitationStatus === 'ACCEPTED').map((member) => (
                       <option key={member.userId} value={member.userId}>
                         {member.username}
                       </option>
@@ -1076,6 +1136,45 @@ export default function TaskDetailsModal({
           </Dialog.Positioner>
         </Dialog.Root>
 
+        {/* Permission Dialog */}
+        <Dialog.Root open={permissionDialogOpen} onOpenChange={(e) => setPermissionDialogOpen(e.open)}>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content>
+              <Dialog.Header>
+                <Dialog.Title>
+                  <HStack gap={2}>
+                    <Icon as={FiAlertCircle} color="orange.500" boxSize={5} />
+                    <Text>Không có quyền chỉnh sửa</Text>
+                  </HStack>
+                </Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                <VStack align="stretch" gap={4}>
+                  <Text>
+                    Chỉ thành viên có trạng thái <strong>ACCEPTED</strong> mới được phép thay đổi task và sub-task.
+                  </Text>
+                  <Box bg="orange.50" p={3} borderRadius="md">
+                    <Text fontWeight="semibold" color="orange.700">
+                      Trạng thái của bạn: {userMemberStatus === 'PENDING' ? 'Đang chờ xác nhận (PENDING)' : userMemberStatus === 'REJECTED' ? 'Đã bị từ chối (REJECTED)' : userMemberStatus === 'NOT_A_MEMBER' ? 'Chưa là thành viên' : userMemberStatus}
+                    </Text>
+                  </Box>
+                  <Text fontSize="sm" color="gray.500">
+                    Vui lòng liên hệ admin của project để được chấp nhận vào project.
+                  </Text>
+                </VStack>
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Dialog.ActionTrigger asChild>
+                  <Button colorPalette="brand" onClick={() => setPermissionDialogOpen(false)}>
+                    Đã hiểu
+                  </Button>
+                </Dialog.ActionTrigger>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Dialog.Root>
+
         {/* Edit Subtask Dialog */}
         <Dialog.Root open={isEditSubTaskDialogOpen} onOpenChange={(e) => setIsEditSubTaskDialogOpen(e.open)}>
           <Dialog.Backdrop />
@@ -1134,6 +1233,26 @@ export default function TaskDetailsModal({
                       <option value="HIGH">🟠 High</option>
                       <option value="MEDIUM">🔵 Medium</option>
                       <option value="LOW">⚪ Low</option>
+                    </select>
+                  </VStack>
+                  <VStack align="stretch" gap={2}>
+                    <Text fontSize="sm" fontWeight="semibold">Người phụ trách</Text>
+                    <select
+                      value={editingSubTaskAssigneeId || ''}
+                      onChange={(e) => setEditingSubTaskAssigneeId(e.target.value ? parseInt(e.target.value) : null)}
+                      style={{
+                        padding: '0.5rem',
+                        border: '1px solid #E5E7EB',
+                        borderRadius: '0.375rem',
+                        fontSize: '0.875rem',
+                      }}
+                    >
+                      <option value="">Chưa phân công</option>
+                      {members.filter((m) => m.invitationStatus === 'ACCEPTED').map((member) => (
+                        <option key={member.userId} value={member.userId}>
+                          {member.username}
+                        </option>
+                      ))}
                     </select>
                   </VStack>
                 </VStack>

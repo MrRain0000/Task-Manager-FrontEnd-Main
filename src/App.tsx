@@ -9,6 +9,7 @@ import ProjectDetailsPage from './pages/ProjectDetailsPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
 import ProfilePage from './pages/ProfilePage'
 import MyTasksPage from './pages/MyTasksPage'
+import TimelinePage from './pages/TimelinePage'
 
 function App() {
   return (
@@ -24,6 +25,7 @@ function App() {
         <Route path="/team" element={<TeamPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/my-tasks" element={<MyTasksPage />} />
+        <Route path="/timeline" element={<TimelinePage />} />
       </Routes>
     </Router>
   )

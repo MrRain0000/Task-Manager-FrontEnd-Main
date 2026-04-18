@@ -127,18 +127,29 @@ export default function DashboardPage() {
       const loadedProjects = projectsRes.data.projects || []
       setProjects(loadedProjects)
 
-      // Load recent activity from first project only for display
+      // Load recent activity from ALL projects and merge
       setIsLoadingActivity(true)
       let allActivities: ActivityLog[] = []
       if (loadedProjects.length > 0) {
         try {
           const { getActivityLogs } = await import('../services/api')
-          const logsRes = await getActivityLogs(loadedProjects[0].id, 0, 10)
-          allActivities = logsRes.data.content || []
+          // Fetch from all projects in parallel
+          const activityPromises = loadedProjects.map(async (project) => {
+            try {
+              const logsRes = await getActivityLogs(project.id, 0, 20)
+              return logsRes.data.content || []
+            } catch (error) {
+              console.log(`Failed to load activity logs for project ${project.id}`)
+              return []
+            }
+          })
+          const activitiesFromAllProjects = await Promise.all(activityPromises)
+          allActivities = activitiesFromAllProjects.flat()
         } catch (error) {
           console.log('Failed to load activity logs')
         }
       }
+      // Sort by time (newest first) and take top 10
       allActivities.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       setRecentActivity(allActivities.slice(0, 10))
       setIsLoadingActivity(false)
@@ -326,7 +337,7 @@ export default function DashboardPage() {
                     ))
                   )}
                 </VStack>
-                <Button variant="ghost" colorPalette="brand" size="sm" mt={4} w="full">
+                <Button variant="ghost" colorPalette="brand" size="sm" mt={4} w="full" onClick={() => navigate('/timeline')}>
                   View All Timeline
                 </Button>
               </Card.Root>

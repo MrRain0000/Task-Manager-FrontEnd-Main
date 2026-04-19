@@ -26,11 +26,13 @@ interface RegisterRequest {
 interface CreateProjectRequest {
   name: string
   description: string
+  dueDate?: string  // YYYY-MM-DD format
 }
 
 interface UpdateProjectRequest {
   name: string
   description: string
+  dueDate?: string  // YYYY-MM-DD format
 }
 
 interface CreateTaskRequest {
@@ -83,6 +85,7 @@ export interface Project {
   name: string
   description: string
   ownerId: number
+  deadline?: string  // YYYY-MM-DD format
   createdAt: string
   memberCount?: number
   members?: { userId: number; username: string; isVerified?: boolean }[]
@@ -117,7 +120,8 @@ export interface ProjectMember {
 
 export interface ProjectDetail extends Project {
   members: ProjectMember[]
-  taskSummary: {
+  deadline?: string
+  taskSummary?: {
     totalTasks: number
     todoCount: number
     inProgressCount: number

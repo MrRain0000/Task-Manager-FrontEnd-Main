@@ -16,13 +16,14 @@ import {
 import { FiPlus, FiSearch, FiFolder, FiCheckCircle, FiClock, FiAlertCircle } from 'react-icons/fi'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import { getProjects, getTasks, getProjectDetail, createTask, moveTask, getActivityLogs, searchTasks, type Project, type Task, type ProjectMember, type ActivityLog } from '../services/api'
+import { getProjects, getTasks, getActivityLogs, updateTask, assignTask, getProjectDetail, moveTask, createTask } from '../services/api'
+import type { Project, ProjectDetail, Task, ProjectMember, ActivityLog } from '../services/api'
 import Layout from '../components/Layout'
 import KanbanBoard from '../components/KanbanBoard'
 
 export default function ProjectDetailsPage() {
   const { projectId } = useParams<{ projectId: string }>()
-  const [project, setProject] = useState<Project | null>(null)
+  const [project, setProject] = useState<ProjectDetail | null>(null)
   const [members, setMembers] = useState<ProjectMember[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -59,7 +60,11 @@ export default function ProjectDetailsPage() {
         getActivityLogs(id, 0, 10),
       ])
       const foundProject = projectsRes.data.projects.find((p: Project) => p.id === id)
-      if (foundProject) {
+      // Use projectDetailRes for full data including deadline and taskSummary
+      console.log('Project Detail API Response:', projectDetailRes.data)
+      if (projectDetailRes.data) {
+        setProject(projectDetailRes.data)
+      } else if (foundProject) {
         setProject(foundProject)
       }
       setTasks(tasksRes.data)
@@ -169,9 +174,26 @@ export default function ProjectDetailsPage() {
 
   const filteredTasks = searchResults !== null ? searchResults : tasks
 
-  const completedCount = tasks.filter(t => t.status === 'DONE').length
-  const totalCount = tasks.length
-  const progress = totalCount > 0 ? (completedCount / totalCount) * 100 : 0
+  const completedTasks = tasks.filter(t => t.status === 'DONE').length
+  const completionPercentage = tasks.length > 0 ? (completedTasks / tasks.length) * 100 : 0
+
+  // Helper: Calculate days remaining until deadline
+  const getDaysRemaining = (deadline?: string): number | null => {
+    if (!deadline) return null
+    const deadlineDate = new Date(deadline)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    deadlineDate.setHours(0, 0, 0, 0)
+    const diffTime = deadlineDate.getTime() - today.getTime()
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    return diffDays
+  }
+
+  // Get real data from project
+  const doneCount = (project as any)?.taskSummary?.doneCount ?? 0
+  const totalTasks = (project as any)?.taskSummary?.totalTasks ?? 0
+  const deadline = project?.deadline
+  const daysRemaining = getDaysRemaining(deadline)
 
   return (
     <Layout>
@@ -262,8 +284,8 @@ export default function ProjectDetailsPage() {
                 <Icon as={FiCheckCircle} color="blue.500" boxSize={5} />
                 <Text fontSize="sm" color="gray.500" textTransform="uppercase">Tasks Completed</Text>
               </HStack>
-              <Heading size="2xl" color="blue.600">{Math.round(progress)}%</Heading>
-              <Progress.Root value={progress} size="sm" mt={3} colorPalette="blue">
+              <Heading size="2xl" color="blue.600">{Math.round(completionPercentage)}%</Heading>
+              <Progress.Root value={completionPercentage} size="sm" mt={3} colorPalette="blue">
                 <Progress.Track>
                   <Progress.Range />
                 </Progress.Track>
@@ -276,7 +298,7 @@ export default function ProjectDetailsPage() {
                 <Icon as={FiFolder} color="purple.500" boxSize={5} />
                 <Text fontSize="sm" color="gray.500" textTransform="uppercase">Milestones</Text>
               </HStack>
-              <Heading size="2xl">12 <Text as="span" fontSize="lg" color="gray.400">/ 18</Text></Heading>
+              <Heading size="2xl">{doneCount} <Text as="span" fontSize="lg" color="gray.400">/ {totalTasks}</Text></Heading>
             </Card.Root>
           </GridItem>
           <GridItem>
@@ -285,8 +307,12 @@ export default function ProjectDetailsPage() {
                 <Icon as={FiClock} color="orange.500" boxSize={5} />
                 <Text fontSize="sm" color="gray.500" textTransform="uppercase">Launch Countdown</Text>
               </HStack>
-              <Heading size="2xl" color="red.500">14 Days</Heading>
-              <Text fontSize="sm" color="gray.500" mt={1}>Deadline: May 27, 2025</Text>
+              <Heading size="2xl" color={daysRemaining !== null && daysRemaining < 7 ? 'red.500' : 'orange.500'}>
+                {daysRemaining !== null ? `${daysRemaining} Days` : 'No Deadline'}
+              </Heading>
+              <Text fontSize="sm" color="gray.500" mt={1}>
+                {deadline ? `Deadline: ${new Date(deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : 'No deadline set'}
+              </Text>
             </Card.Root>
           </GridItem>
         </Grid>

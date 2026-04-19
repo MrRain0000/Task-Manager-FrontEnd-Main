@@ -121,7 +121,11 @@ export default function ProjectsPage() {
 
     setIsCreating(true)
     try {
-      const response = await createProject({ name: newProjectName, description: newProjectDesc })
+      const response = await createProject({
+        name: newProjectName,
+        description: newProjectDesc,
+        dueDate: newProjectDueDate || undefined
+      })
       const newProject = response.data
 
       // Invite members if any emails were added
@@ -335,6 +339,20 @@ export default function ProjectsPage() {
                     />
                   </Field.Root>
 
+                  {/* Due Date Field */}
+                  <Field.Root>
+                    <Field.Label fontSize="sm" fontWeight="medium">Due Date</Field.Label>
+                    <Input
+                      type="date"
+                      value={newProjectDueDate}
+                      onChange={(e) => setNewProjectDueDate(e.target.value)}
+                      bg="gray.50"
+                      border="1px solid"
+                      borderColor="gray.200"
+                      _focus={{ borderColor: 'brand.500', bg: 'white' }}
+                    />
+                  </Field.Root>
+
                   {/* Team Section */}
                   <Box>
                     <Text fontSize="sm" fontWeight="medium" mb={2}>Team</Text>
@@ -391,27 +409,6 @@ export default function ProjectsPage() {
                         size="sm"
                         bg="gray.50"
                       />
-                    </HStack>
-                  </Box>
-
-                  {/* Due Date Section */}
-                  <Box>
-                    <Text fontSize="sm" fontWeight="medium" mb={2}>Due Date</Text>
-                    <HStack>
-                      <Input
-                        type="date"
-                        value={newProjectDueDate}
-                        onChange={(e) => setNewProjectDueDate(e.target.value)}
-                        bg="gray.50"
-                        border="1px solid"
-                        borderColor="gray.200"
-                        size="sm"
-                        w="150px"
-                      />
-                      <HStack gap={1} color="gray.500" fontSize="sm">
-                        <Icon as={FiCalendar} boxSize={4} />
-                        <Text>{newProjectDueDate ? new Date(newProjectDueDate).toLocaleDateString('vi-VN') : 'Set date'}</Text>
-                      </HStack>
                     </HStack>
                   </Box>
                 </VStack>

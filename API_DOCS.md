@@ -161,7 +161,8 @@ Mọi API yêu cầu Authen đều phải đính kèm Header:
 ```json
 {
     "name": "Dự án Thiết kế Website",
-    "description": "Làm giao diện chuẩn UI/UX cho công ty ABC"
+    "description": "Làm giao diện chuẩn UI/UX cho công ty ABC",
+    "dueDate": "2025-05-27"
 }
 ```
 - **Response** (201 Created):
@@ -173,7 +174,8 @@ Mọi API yêu cầu Authen đều phải đính kèm Header:
         "id": 1,
         "name": "Dự án Thiết kế Website",
         "description": "Làm giao diện chuẩn UI/UX cho công ty ABC",
-        "ownerId": 1
+        "ownerId": 1,
+        "deadline": "2025-05-27"
     }
 }
 ```
@@ -186,7 +188,8 @@ Mọi API yêu cầu Authen đều phải đính kèm Header:
 ```json
 {
     "name": "Dự án Thiết kế Website - Updated",
-    "description": "Mô tả cập nhật cho dự án"
+    "description": "Mô tả cập nhật cho dự án",
+    "dueDate": "2025-06-15"
 }
 ```
 - **Response** (200 OK):
@@ -198,12 +201,14 @@ Mọi API yêu cầu Authen đều phải đính kèm Header:
         "id": 1,
         "name": "Dự án Thiết kế Website - Updated",
         "description": "Mô tả cập nhật cho dự án",
-        "ownerId": 1
+        "ownerId": 1,
+        "deadline": "2025-06-15"
     }
 }
 ```
 - **Business Rules**:
   - Chỉ `OWNER` của dự án mới có quyền cập nhật.
+  - `dueDate` (YYYY-MM-DD): Ngày deadline của dự án, tùy chọn.
   - Tên và mô tả sẽ được normalize (trim whitespace, xử lý ký tự đặc biệt) trước khi lưu.
   - `PROJECT_UPDATED` activity log sẽ được tạo tự động.
 - **Error Cases**:
@@ -784,6 +789,7 @@ Khi merge từ nhiều projects, thêm `projectName` và `projectId` vào mỗi 
         "name": "Project Alpha",
         "description": "Mô tả dự án",
         "ownerId": 1,
+        "deadline": "2025-05-27",
         "members": [
             {
                 "userId": 1,

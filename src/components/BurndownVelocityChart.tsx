@@ -67,8 +67,18 @@ export default function BurndownVelocityChart() {
   // Single API call to get dashboard stats
   useEffect(() => {
     const loadData = async () => {
+      // Cleanup cache cũ không có userId
+      const oldCache = localStorage.getItem('dashboard_velocity_cache')
+      if (oldCache) {
+        localStorage.removeItem('dashboard_velocity_cache')
+      }
+
+      // Lấy userId để tạo cache key riêng
+      const userStr = localStorage.getItem('user')
+      const userId = userStr ? JSON.parse(userStr).id : 'unknown'
+      const cacheKey = `dashboard_velocity_cache_${userId}`
+
       // Check cache first (valid for 5 minutes)
-      const cacheKey = 'dashboard_velocity_cache'
       const cached = localStorage.getItem(cacheKey)
       if (cached) {
         const { timestamp, data } = JSON.parse(cached)

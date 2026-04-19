@@ -122,8 +122,20 @@ export default function Layout({ children }: LayoutProps) {
   }, [location.pathname, loadInvitationCount])
 
   const handleLogout = () => {
+    // Xóa token và user
     localStorage.removeItem('token')
     localStorage.removeItem('user')
+
+    // Xóa tất cả cache dashboard (có chứa 'dashboard' trong key)
+    const keysToRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.includes('dashboard')) {
+        keysToRemove.push(key)
+      }
+    }
+    keysToRemove.forEach(key => localStorage.removeItem(key))
+
     window.location.href = '/login'
   }
 

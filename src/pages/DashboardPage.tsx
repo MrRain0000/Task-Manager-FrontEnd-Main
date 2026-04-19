@@ -93,6 +93,12 @@ export default function DashboardPage() {
   const [, setIsLoading] = useState(true)
 
   useEffect(() => {
+    // Cleanup cache cũ không có userId trong key
+    const oldCache = localStorage.getItem('dashboard_stats_cache')
+    if (oldCache) {
+      localStorage.removeItem('dashboard_stats_cache')
+    }
+
     const token = localStorage.getItem('token')
     if (token) {
       loadData()
@@ -103,8 +109,12 @@ export default function DashboardPage() {
 
   const loadData = async () => {
     try {
+      // Lấy userId để tạo cache key riêng cho mỗi user
+      const userStr = localStorage.getItem('user')
+      const userId = userStr ? JSON.parse(userStr).id : 'unknown'
+      const cacheKey = `dashboard_stats_cache_${userId}`
+
       // Check cache first (valid for 5 minutes)
-      const cacheKey = 'dashboard_stats_cache'
       const cached = localStorage.getItem(cacheKey)
       if (cached) {
         const { timestamp, data } = JSON.parse(cached)
@@ -158,8 +168,11 @@ export default function DashboardPage() {
       const pendingInvites = invitationsRes.filter(i => i.status === 'PENDING')
       setInvitations(pendingInvites)
 
-      // Save to cache
-      localStorage.setItem(cacheKey, JSON.stringify({
+      // Save to cache với key riêng cho user
+      const userStr2 = localStorage.getItem('user')
+      const userId2 = userStr2 ? JSON.parse(userStr2).id : 'unknown'
+      const cacheKey2 = `dashboard_stats_cache_${userId2}`
+      localStorage.setItem(cacheKey2, JSON.stringify({
         timestamp: Date.now(),
         data: {
           projects: loadedProjects,

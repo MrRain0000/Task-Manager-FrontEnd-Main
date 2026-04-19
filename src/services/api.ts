@@ -199,8 +199,10 @@ async function fetchApiWithRetry<T>(
   }
 
   if (!response.ok) {
+    console.error(`[API Error] ${endpoint} - Status ${response.status}:`, data)
     const error = new Error(data.message || `HTTP error! status: ${response.status}`)
     ;(error as any).status = response.status
+    ;(error as any).data = data
     throw error
   }
 
